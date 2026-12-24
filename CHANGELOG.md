@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.1 — 2026-12-24
 
 ### Changed
 
@@ -20,6 +20,9 @@
   `StateDirectory` at 0750; `config.example.toml` and `nginx.example.conf`
   are installed under `/usr/share/doc/ttyd-rs/`; the shipped config includes
   commented `[auth]` and `[audit]` templates.
+- Updated dependencies (`libc`, `serde`, `serde_json`, `sha2`, `thiserror`,
+  `tokio`, `tracing`, `uuid`, `jiff`), removed the direct `rand` dependency,
+  and raised the MSRV to Rust 1.100.0 (CI toolchain updated accordingly).
 
 ### Fixed
 
