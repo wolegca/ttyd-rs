@@ -34,7 +34,7 @@
 - **No XSS risk**: Server does not reflect user input into HTML
 - **Security headers on static responses**: strict same-origin `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` (see Static File Serving below)
 - **Rate limiting**: Sliding window algorithm, per-IP tracking, with a separate bucket for the file endpoints
-- **Audit logging**: JSONL events; six types are emitted (`connection_opened`, `connection_closed`, `auth_success`, `auth_failure`, `session_started`, `error_occurred`) and two more — `command_executed`, `session_ended` — are defined in the enum but not wired up yet
+- **Audit logging**: JSONL events; seven types are emitted (`connection_opened`, `connection_closed`, `auth_success`, `auth_failure`, `session_started`, `session_ended`, `error_occurred`) and one more — `command_executed` — is defined in the enum but not wired up yet. Log files are created owner-only (0600).
 
 ### 3. Resource Management — Excellent
 
@@ -59,7 +59,7 @@ Milestone history (M1–M6) is maintained in [docs/ROADMAP.md](ROADMAP.md#develo
 - Password can be configured as an Argon2id PHC hash (`ttyd-rs --hash-password` generates it; plaintext triggers a startup warning)
 - Rate limiting: sliding window, per-IP, with a separate limiter for file operations
 - Input validation: terminal size, payload, credentials
-- Audit logging: `connection_opened` / `connection_closed`, `auth_success` / `auth_failure`, `session_started`, `error_occurred`
+- Audit logging: `connection_opened` / `connection_closed`, `auth_success` / `auth_failure`, `session_started` / `session_ended`, `error_occurred`
 - WebSocket auth fails closed when `[auth]` cannot be built, and defers credential hashing until after the rate-limit check
 
 ### Session Management (M5) — details
@@ -189,7 +189,7 @@ See [docs/PROTOCOL.md](PROTOCOL.md) for the full message type reference, state m
 | --allow-unauthenticated | false | Explicitly allow an unauthenticated non-loopback terminal (trusted reverse proxy only). Three-state, same rules as `--trust-proxy` |
 | --no-file-transfer | false | Disable the upload/download/list endpoints entirely |
 | --hash-password | — | Read a password from stdin, print its Argon2id hash, and exit |
-| -t, --check-config | — | Load the configuration, apply CLI overrides, run validation, and exit without starting the server. Exit code 0 = valid |
+| -t, --check-config | — | Load the configuration, apply CLI overrides, run validation, verify an enabled audit log file can be prepared, and exit without starting the server. Exit code 0 = valid |
 
 Token auth and the `[validation]`, `[rate_limit]`, `[compression]`, and
 `[file_transfer] allow_unauthenticated` settings have no CLI equivalents — they
@@ -225,6 +225,9 @@ The configuration is validated after merging config file + CLI overrides
   unrecognized key inside one of them is still silently ignored.
 
 Pre-flight check for deployments: `ttyd-rs -t --config /etc/ttyd-rs/config.toml`.
+In addition to the rules above, when `[audit] enabled = true` and a `log_file`
+is set, `--check-config` tries to open/create that file (same check as
+startup), so an unwritable path fails before the service restarts.
 
 ---
 
@@ -240,7 +243,7 @@ None. Previously listed items have been resolved or reclassified:
 
 - **SHA-256 without salt** — Resolved in v0.6.1 (see below).
 - **`Box<dyn Error>` for top-level handlers** — Reclassified as an accepted design decision: `start_server` (`http.rs`) is the process entry point and its error is only logged by `main`; all lower layers already use typed `thiserror` enums, so a top-level error type would add no actionable information.
-- **Token auth uses unsalted SHA-256** — Accepted trade-off (documented): token comparison hashes the *incoming* credential and compares digests in constant time, so the config file stores a digest rather than plaintext. Because tokens are high-entropy random strings (not user-chosen passwords), a salt adds little; use long random tokens (`openssl rand -hex 32`). Prefer Argon2id basic auth when password-based login is acceptable.
+- **Token auth uses unsalted SHA-256** — Accepted trade-off (documented): the configured token is hashed in memory at startup and the incoming credential is hashed before a constant-time digest comparison. The config file itself stores the token in plaintext, so keep it private (`root:ttyd-rs` 0640 in the package). Because tokens are high-entropy random strings (not user-chosen passwords), a salt adds little; use long random tokens (`openssl rand -hex 32`). Prefer Argon2id basic auth when password-based login is acceptable.
 - **Audit log has no rotation** — Accepted trade-off (documented): the audit file grows unboundedly and write failures are only logged via tracing. Run logrotate (copytruncate mode) against `audit.log_file`, or ship the file with a log collector.
 - **`/api/config` exposes the auth method publicly** — Accepted: the frontend calls it unauthenticated on page load to decide whether to show the login overlay. Deployment details (`max_upload_size`, `file_transfer_enabled`) are only revealed when auth is disabled.
 
@@ -259,15 +262,15 @@ None. Previously listed items have been resolved or reclassified:
 ## Deployment Recommendations
 
 1. **Enable authentication** — configure `[auth]` section in config
-2. **Store the password as an Argon2id hash** — generate with `ttyd-rs --hash-password`; keep the config file readable only by the service user (`chmod 600`)
-3. **Validate before restarting** — run `ttyd-rs -t --config /etc/ttyd-rs/config.toml` (or as a systemd `ExecStartPre=`) to catch configuration errors before they take the service down
-4. **Enable audit logging** — configure `[audit]` section for security monitoring
-5. **Use reverse proxy** — nginx/Caddy for HTTPS termination (TLS not built-in)
+2. **Store the password as an Argon2id hash** — generate with `ttyd-rs --hash-password`; keep the config file private (`root:ttyd-rs` mode 0640 in the package; token auth stores the token in plaintext)
+3. **Validate before restarting** — run `ttyd-rs -t --config /etc/ttyd-rs/config.toml` (or as a systemd `ExecStartPre=`) to catch configuration errors — and, when audit logging is enabled, an unusable audit log path — before they take the service down
+4. **Enable audit logging** — configure `[audit]` section for security monitoring. With the packaged unit, `/var/log/ttyd-rs/audit.log` is writable; omitting `log_file` logs audit events to the journal only
+5. **Use reverse proxy** — nginx/Caddy for HTTPS termination (TLS not built-in); see [nginx.example.conf](../nginx.example.conf) (shipped at `/usr/share/doc/ttyd-rs/nginx.example.conf`) for WebSocket upgrade, upload limits, and header handling
 6. **Tune limits** — adjust `max_connections` and rate limit parameters for expected load
-7. **Set `trust_proxy`** — enable only when behind a trusted reverse proxy (a startup warning is logged otherwise)
+7. **Set `trust_proxy`** — enable only when behind a trusted reverse proxy that overwrites `X-Real-IP` / `X-Forwarded-For`; direct clients must not be able to reach the service or forge those headers
 8. **Configure file transfer** — set `[file_transfer]` dir or rely on dynamic `$PWD` tracking
 9. **Rotate audit logs** — configure logrotate (copytruncate) for the audit log file
-10. **Debian deployments** — install the release `.deb`; it provides `/etc/ttyd-rs/config.toml`, a dedicated `ttyd-rs` service user, and a systemd unit that performs `--check-config` before startup. The shipped config listens on localhost and disables file transfer until you explicitly configure authentication.
+10. **Debian deployments** — install the release `.deb`; it ships `/etc/ttyd-rs/config.toml` (`root:ttyd-rs` 0640, with commented `[auth]`/`[audit]` templates), a dedicated `ttyd-rs` service user, a systemd unit with `--check-config` before startup and writable `/var/log/ttyd-rs`, and example configs under `/usr/share/doc/ttyd-rs/`. The shipped config listens on localhost and disables file transfer until you explicitly configure authentication.
 
 ---
 

@@ -45,7 +45,7 @@ complete; see [PROJECT_STATUS.md](PROJECT_STATUS.md) for release verification st
 
 - Basic Auth + Token Auth with constant-time comparison (`subtle` crate)
 - Sliding-window rate limiting (per-IP), input validation (size, payload, credentials)
-- Audit logging (8 event types defined, 6 currently emitted)
+- Audit logging (8 event types defined, 7 currently emitted)
 
 ---
 

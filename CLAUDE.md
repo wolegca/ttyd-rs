@@ -183,7 +183,7 @@ Rules that must keep holding (enforced by `deny_unknown_fields` and `Config::val
   `session.mode`, inverted terminal size ranges, `rate_limit` zeros,
   `compression.level` outside 1..=9, and any unauthenticated non-loopback bind
   or unauthenticated file transfer without its explicit opt-in.
-- Check any config without binding a port: `ttyd-rs -t --config <path>` (exit 0 = valid).
+- Check any config without binding a port: `ttyd-rs -t --config <path>` (exit 0 = valid). When `[audit] enabled = true` with a `log_file`, it also tries to open/create that file (so an unwritable audit path fails here rather than only at startup).
 
 ## WebSocket Protocol
 

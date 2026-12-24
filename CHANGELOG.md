@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Server module layout split for maintainability: `src/server/files.rs` is
+  split into `path` (base-dir and symlink-safe path primitives), `upload`,
+  `download`, and `list` submodules; the `src/server/http.rs` tests are grouped
+  by topic under `src/server/http/tests/`; proxy-aware client IP / rate-limit
+  helpers moved from `websocket/utils.rs` to `src/server/client_ip.rs`, with
+  the remaining WebSocket helpers renamed to `websocket/send.rs`.
+- Audit logging: `session_ended` events now include the authenticated
+  `username`; audit log files are created with owner-only permissions (0600);
+  `--check-config` also verifies that the configured audit log file can be
+  opened for appending, matching the check done at startup.
+- Debian package: `/etc/ttyd-rs/config.toml` is shipped and re-enforced on
+  every configure as `root:ttyd-rs` mode 0640; the systemd unit provides
+  `LogsDirectory=ttyd-rs` (0750) for `/var/log/ttyd-rs/audit.log` and keeps
+  `StateDirectory` at 0750; `config.example.toml` and `nginx.example.conf`
+  are installed under `/usr/share/doc/ttyd-rs/`; the shipped config includes
+  commented `[auth]` and `[audit]` templates.
+
+### Fixed
+
+- Debian installs could not start with the example audit path
+  (`/var/log/ttyd-rs/audit.log`): `ProtectSystem=strict` left `/var/log`
+  read-only. The unit now grants the log directory via `LogsDirectory`.
+- `--check-config` reported configurations valid even when the configured
+  audit log path was unwritable; it now fails with the same error the server
+  would raise at startup.
+- The sample nginx reverse proxy read `CF-Connecting-IP` from any peer, which
+  let a directly-connected client spoof `X-Real-IP`; it now forwards
+  `$remote_addr` (with `set_real_ip_from` guidance for Cloudflare) and sets
+  `client_max_body_size 100m` and `proxy_request_buffering off` so uploads up
+  to the server limit stream through instead of being rejected at nginx's 1 MB
+  default or buffered to a temp file.
+
+### Documentation
+
+- `README.md`: added an Installation section (Debian package, source build,
+  manual systemd) and a reverse proxy (nginx) guide covering `trust_proxy`,
+  upload limits, WebSocket upgrade/timeouts, and Cloudflare IP handling.
+- `nginx.example.conf`: modernised TLS/connection/header settings and shipped
+  in the package docs.
+- `CLAUDE.md` / `AGENTS.md`: updated the `src/` tree for the split modules.
+- `docs/PROJECT_STATUS.md` and `docs/ROADMAP.md`: corrected the audit event
+  status (`session_ended` is emitted; only `command_executed` remains unwired)
+  and updated deployment recommendations for the packaged config permissions,
+  audit log path, `--check-config` audit validation, and nginx example.
+
 ## 1.6.0 — 2026-11-26
 
 ### Added
