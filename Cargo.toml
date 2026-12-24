@@ -66,6 +66,7 @@ assets = [
     ["packaging/ttyd-rs.service", "lib/systemd/system/ttyd-rs.service", "644"],
     ["packaging/default-config.toml", "etc/ttyd-rs/config.toml", "640"],
     ["config.example.toml", "usr/share/doc/ttyd-rs/config.example.toml", "644"],
+    ["nginx.example.conf", "usr/share/doc/ttyd-rs/nginx.example.conf", "644"],
     ["README.md", "usr/share/doc/ttyd-rs/README.md", "644"],
     ["LICENSE", "usr/share/doc/ttyd-rs/LICENSE", "644"],
 ]

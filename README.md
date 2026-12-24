@@ -34,7 +34,9 @@ ttyd-rs --config config.toml
 
 Then open `http://localhost:7681` in your browser.
 
-### Debian package
+## Installation
+
+### Debian / Ubuntu package
 
 Release builds also provide a Debian package. Install it with `dpkg -i` (or
 `apt install ./ttyd-rs_*.deb`):
@@ -73,6 +75,51 @@ The unit grants write access to `/var/log/ttyd-rs`, and `--check-config`
 (run as `ExecStartPre` before every start) verifies the audit file is
 writable. The audit log is not rotated automatically — use logrotate with
 `copytruncate` if it is enabled long-term.
+
+### From source
+
+Requires Linux and a Rust toolchain (edition 2024; see `rust-version` in
+`Cargo.toml`):
+
+```bash
+cargo build --release
+sudo install -m 0755 target/release/ttyd-rs /usr/local/bin/ttyd-rs
+ttyd-rs --help
+```
+
+For a systemd-managed install without the package, adapt
+[packaging/ttyd-rs.service](packaging/ttyd-rs.service): create the `ttyd-rs`
+system user and `/var/lib/ttyd-rs` state directory, keep the
+`ExecStartPre=... --check-config` line so bad config edits fail before the
+service starts, and keep `LogsDirectory=ttyd-rs` if you enable file audit
+logging at `/var/log/ttyd-rs/audit.log`.
+
+### Reverse proxy (nginx)
+
+TLS is not built in; terminate HTTPS in nginx (or Caddy) and keep ttyd-rs
+bound to localhost. An annotated example is shipped with the package at
+`/usr/share/doc/ttyd-rs/nginx.example.conf` (repository:
+[nginx.example.conf](nginx.example.conf)). Copy it to
+`/etc/nginx/sites-available/`, edit the domain and certificate paths, then
+symlink it into `sites-enabled` and run `nginx -t`.
+
+Key points:
+
+- Set `trust_proxy = true` in `config.toml`; otherwise `X-Real-IP` is ignored
+  and rate limiting / audit logs only see `127.0.0.1`. Only enable it when
+  nginx is the only path to the service (`bind = "127.0.0.1:7681"`).
+- Match nginx's `client_max_body_size` to `file_transfer.max_upload_size`
+  (default 100 MB; nginx's default 1 MB would reject larger uploads with 413).
+- Forward WebSocket upgrades (`proxy_http_version 1.1`, `Upgrade`,
+  `Connection $connection_upgrade`) and keep `proxy_read_timeout` /
+  `proxy_send_timeout` well above the 90 s WebSocket heartbeat timeout.
+- `X-Real-IP` must come from an unforgeable value: the example uses
+  `$remote_addr`. If Cloudflare sits in front of nginx, do not trust an
+  inbound `CF-Connecting-IP` from arbitrary peers — use `set_real_ip_from`
+  for Cloudflare's ranges and `real_ip_header CF-Connecting-IP`, and ideally
+  restrict the origin to Cloudflare as well.
+- The example's certificate paths are placeholders: `nginx -t` fails until
+  you point them at real files.
 
 ### Basic Usage
 
@@ -166,8 +213,12 @@ ttyd-rs -t --config /etc/ttyd-rs/config.toml   # exit 0 = valid
   `allow_unauthenticated = true` when a trusted reverse proxy is the enforced
   authentication boundary
 - **Store the password as an Argon2id hash** — see [Quick Start](#quick-start) for generation; plaintext triggers a startup warning
-- **Use a reverse proxy** (nginx/Caddy) for HTTPS — TLS is not built-in
+- **Use a reverse proxy** (nginx/Caddy) for HTTPS — TLS is not built-in; see
+  [Reverse proxy (nginx)](#reverse-proxy-nginx)
 - **Bind to localhost** and use SSH tunneling, or configure firewall rules
+- **Keep the config file private** — it may hold auth secrets; the packaged
+  file is `root:ttyd-rs` mode 0640 (a token is stored in plaintext, a basic
+  password as an Argon2id hash)
 - **Enable audit logging** and monitor for suspicious activity
 - **Set appropriate timeouts** — default session timeout is 1 hour
 
@@ -195,6 +246,7 @@ Full deployment checklist: [docs/PROJECT_STATUS.md → Deployment Recommendation
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Roadmap: milestones, future plans, performance targets |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | WebSocket protocol specification |
 | [config.example.toml](config.example.toml) | Annotated configuration example |
+| [nginx.example.conf](nginx.example.conf) | Annotated nginx reverse proxy example |
 
 ## License
 
