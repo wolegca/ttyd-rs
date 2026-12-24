@@ -55,9 +55,24 @@ sudo systemctl restart ttyd-rs
 systemctl status ttyd-rs
 ```
 
-The configuration is a dpkg conffile, so local edits are preserved across
-upgrades. Generate an Argon2id password hash with
-`printf 'secret\n' | ttyd-rs --hash-password`.
+The configuration is a dpkg conffile (`root:ttyd-rs`, mode 0640), so local
+edits are preserved across upgrades. An annotated reference is installed at
+`/usr/share/doc/ttyd-rs/config.example.toml`. Generate an Argon2id password
+hash with `printf 'secret\n' | ttyd-rs --hash-password`, add it to `[auth]`
+in `/etc/ttyd-rs/config.toml`, then `sudo systemctl restart ttyd-rs`.
+
+Audit logging can be enabled in the same file:
+
+```toml
+[audit]
+enabled = true
+log_file = "/var/log/ttyd-rs/audit.log"
+```
+
+The unit grants write access to `/var/log/ttyd-rs`, and `--check-config`
+(run as `ExecStartPre` before every start) verifies the audit file is
+writable. The audit log is not rotated automatically — use logrotate with
+`copytruncate` if it is enabled long-term.
 
 ### Basic Usage
 

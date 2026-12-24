@@ -125,6 +125,10 @@ async fn main() {
     if args.check_config {
         match load_config(&args) {
             Ok(config) => {
+                if let Err(e) = check_audit_log(&config).await {
+                    eprintln!("ttyd-rs: configuration test failed: {}", e);
+                    std::process::exit(1);
+                }
                 println!(
                     "ttyd-rs: configuration file {} is valid",
                     args.config.as_deref().map_or_else(
@@ -195,6 +199,20 @@ async fn main() {
         tracing::error!("Server error: {}", e);
         std::process::exit(1);
     }
+}
+
+/// Verify the audit log target is usable, mirroring the startup check in
+/// `start_server` so `--check-config` catches unwritable paths early (for
+/// example a log directory the service sandbox cannot write to).
+async fn check_audit_log(config: &Config) -> Result<(), Box<dyn std::error::Error>> {
+    if !config.audit.enabled {
+        return Ok(());
+    }
+    let logger = ttyd_rs::audit::AuditLogger::new(config.audit.log_file.clone(), true);
+    logger.prepare().await.map_err(|e| {
+        format!("audit logging is enabled but its log file cannot be prepared: {e}")
+    })?;
+    Ok(())
 }
 
 /// Hash a password read from stdin and print the PHC string to stdout.
@@ -793,6 +811,47 @@ enabled = false
         args.log_level = Some("verbose".to_string());
         let err = load_config(&args).unwrap_err();
         assert!(err.to_string().contains("Invalid log_level"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn test_check_audit_log_disabled_is_ok() {
+        let config = Config::default();
+        assert!(check_audit_log(&config).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_check_audit_log_detects_unusable_path() {
+        let dir = std::env::temp_dir().join("ttyd-rs-check-audit-blocked");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let blocker = dir.join("blocker");
+        std::fs::write(&blocker, b"not a directory").unwrap();
+
+        let mut config = Config::default();
+        config.audit = ttyd_rs::config::AuditConfig {
+            enabled: true,
+            log_file: Some(blocker.join("audit.log")),
+        };
+        assert!(check_audit_log(&config).await.is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn test_check_audit_log_accepts_writable_path() {
+        let dir = std::env::temp_dir().join("ttyd-rs-check-audit-ok");
+        let _ = std::fs::remove_dir_all(&dir);
+        let log_path = dir.join("sub").join("audit.log");
+
+        let mut config = Config::default();
+        config.audit = ttyd_rs::config::AuditConfig {
+            enabled: true,
+            log_file: Some(log_path.clone()),
+        };
+        assert!(check_audit_log(&config).await.is_ok());
+        assert!(log_path.exists());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

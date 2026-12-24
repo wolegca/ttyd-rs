@@ -403,7 +403,7 @@ async fn run_session(
 
     state
         .audit_logger
-        .log_session_ended(remote_addr, session_id)
+        .log_session_ended(remote_addr, username.as_deref(), session_id)
         .await;
 
     // Send disconnect message

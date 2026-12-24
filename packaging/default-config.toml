@@ -8,7 +8,13 @@ log_level = "info"
 max_connections = 100
 
 # Authentication is intentionally left disabled for localhost-only use.
-# Configure [auth] (prefer an Argon2id password hash) before public exposure.
+# Enable it (prefer an Argon2id password hash) before public exposure:
+#
+# [auth]
+# method = "basic"
+# username = "admin"
+# # Generate with: printf 'secret\n' | ttyd-rs --hash-password
+# password = "$argon2id$v=19$m=19456,t=2,p=1$REPLACE_WITH_YOUR_GENERATED_HASH"
 
 [file_transfer]
 # File transfer is disabled because it is unsafe without authentication.
@@ -18,3 +24,9 @@ enabled = false
 mode = "isolated"
 timeout = 3600
 reconnect_window = 60
+
+# Audit logging (JSONL). The packaged systemd unit grants write access to
+# /var/log/ttyd-rs; omit log_file to log events to the journal only.
+# [audit]
+# enabled = true
+# log_file = "/var/log/ttyd-rs/audit.log"

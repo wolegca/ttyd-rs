@@ -11,6 +11,14 @@ if [ "$1" = configure ]; then
     fi
     install -d -o ttyd-rs -g ttyd-rs -m 0750 /var/lib/ttyd-rs
 
+    # The config may contain auth secrets (a token or password hash); keep it
+    # readable by root and the service group only. Re-apply on every configure
+    # because dpkg preserves local permissions over upgrades.
+    if [ -f /etc/ttyd-rs/config.toml ]; then
+        chown root:ttyd-rs /etc/ttyd-rs/config.toml
+        chmod 0640 /etc/ttyd-rs/config.toml
+    fi
+
     # Register the unit when systemd is available. Do not fail package
     # installation in containers or chroots without a running systemd.
     if command -v systemctl >/dev/null 2>&1; then

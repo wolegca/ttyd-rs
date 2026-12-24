@@ -69,11 +69,7 @@ impl AuditLogger {
         // startup instead of on every audit event. Hold the file open for the
         // lifetime of the logger so each event is a single write() instead of
         // a fresh open() on every event.
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(log_file)
-            .await?;
+        let file = open_log_file(log_file).await?;
 
         *self.file.lock().await = Some(file);
 
@@ -153,12 +149,17 @@ impl AuditLogger {
     }
 
     /// Log a session ended event
-    pub async fn log_session_ended(&self, remote_addr: &str, session_id: &str) {
+    pub async fn log_session_ended(
+        &self,
+        remote_addr: &str,
+        username: Option<&str>,
+        session_id: &str,
+    ) {
         self.log_event(AuditEvent {
             timestamp: ZonedDateTime::now(),
             event_type: AuditEventType::SessionEnded,
             remote_addr: remote_addr.to_string(),
-            username: None,
+            username: username.map(|s| s.to_string()),
             session_id: Some(session_id.to_string()),
             details: "Terminal session ended".to_string(),
         })
@@ -238,13 +239,7 @@ impl AuditLogger {
         if guard.is_none()
             && let Some(log_file) = &self.log_file
         {
-            *guard = Some(
-                OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(log_file)
-                    .await?,
-            );
+            *guard = Some(open_log_file(log_file).await?);
         }
 
         let Some(file) = guard.as_mut() else {
@@ -255,6 +250,17 @@ impl AuditLogger {
 
         Ok(())
     }
+}
+
+/// Open an audit log file for appending, creating it with owner-only
+/// permissions (0600) when it does not exist yet.
+async fn open_log_file(path: &std::path::Path) -> std::io::Result<tokio::fs::File> {
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)
+        .await
 }
 
 impl Default for AuditLogger {
@@ -324,6 +330,24 @@ mod tests {
         logger.log_disconnect("10.0.0.1", "s1", "done").await;
         logger.log_session_started("10.0.0.1", None, "s1").await;
         logger.log_error("10.0.0.1", "s1", "test error").await;
+    }
+
+    #[tokio::test]
+    async fn test_audit_log_file_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join("ttyd-rs-audit-perms");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let log_path = dir.join("audit.log");
+
+        let logger = AuditLogger::new(Some(log_path.clone()), true);
+        logger.prepare().await.unwrap();
+
+        let mode = std::fs::metadata(&log_path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "audit log must be created owner-only");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

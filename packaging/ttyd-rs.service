@@ -20,8 +20,12 @@ StandardOutput=journal
 StandardError=journal
 
 # Keep the service confined while allowing the configured shell to use its
-# state directory. Additional paths can be granted with a drop-in if needed.
+# state directory and audit logging at /var/log/ttyd-rs/audit.log. Additional
+# paths can be granted with a drop-in if needed.
 StateDirectory=ttyd-rs
+StateDirectoryMode=0750
+LogsDirectory=ttyd-rs
+LogsDirectoryMode=0750
 ReadWritePaths=/var/lib/ttyd-rs
 NoNewPrivileges=true
 PrivateTmp=true
