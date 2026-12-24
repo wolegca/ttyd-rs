@@ -11,7 +11,7 @@ use tracing::{debug, error, info, warn};
 use crate::protocol::*;
 use crate::session::Session;
 
-use super::utils::{message_type_name, report_rejection, send_message, send_ws_error};
+use super::send::{message_type_name, report_rejection, send_message, send_ws_error};
 use super::{AppState, CloseReason, WsSender};
 
 /// Context shared across all message handlers in the main loop.

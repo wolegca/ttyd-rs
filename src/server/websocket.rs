@@ -12,9 +12,10 @@ pub(crate) use auth::AuthMethod;
 mod handshake;
 mod message_loop;
 mod pty_io;
+mod send;
 mod session_lifecycle;
-mod utils;
 
+use super::client_ip::client_rate_limit_key;
 use crate::audit::AuditLogger;
 use crate::config::Config;
 use crate::config::ValidationConfig;
@@ -34,8 +35,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
-
-pub(crate) use utils::client_rate_limit_key;
 
 /// Type alias for the shared WebSocket sender used across tasks.
 pub(crate) type WsSender = Arc<tokio::sync::Mutex<SplitSink<WebSocket, WsMessage>>>;
@@ -339,7 +338,7 @@ async fn run_session(
         rows: handshake.rows,
         readonly: is_readonly,
     });
-    utils::send_message(ws_sender, &ready_msg).await;
+    send::send_message(ws_sender, &ready_msg).await;
 
     // Get PTY session for I/O
     let pty_session_arc = session.pty_session();
@@ -363,7 +362,7 @@ async fn run_session(
     let subscriber_task = match session.subscribe_output() {
         Some(output_rx) => pty_io::spawn_output_subscriber(ws_sender.clone(), output_rx),
         None => {
-            utils::send_disconnect(ws_sender, "Shell exited", 0).await;
+            send::send_disconnect(ws_sender, "Shell exited", 0).await;
             tokio::task::spawn(async {})
         }
     };
@@ -408,7 +407,7 @@ async fn run_session(
         .await;
 
     // Send disconnect message
-    utils::send_disconnect(ws_sender, "Session ended", 0).await;
+    send::send_disconnect(ws_sender, "Session ended", 0).await;
 
     let _ = ws_sender.lock().await.close().await;
 

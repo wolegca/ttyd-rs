@@ -9,7 +9,7 @@ use tracing::{debug, error, warn};
 use crate::protocol::Message;
 use crate::session::Session;
 
-use super::utils::{send_disconnect, send_ws_error};
+use super::send::{send_disconnect, send_ws_error};
 
 /// Interval between server-initiated WebSocket protocol ping frames.
 pub(crate) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);

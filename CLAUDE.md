@@ -121,9 +121,16 @@ src/
 │   └── session.rs       # PTY session wrapper
 ├── server.rs            # Server module declaration
 └── server/
-    ├── http.rs          # Routing, static file serving, gzip, background tasks
+    ├── http.rs          # Server bootstrap, routing, static file serving, gzip
+    ├── http/tests/      # topic-grouped router/WS integration tests
     ├── api.rs           # REST API endpoints + HTTP auth middleware
-    ├── files.rs         # File transfer (upload/download/list)
+    ├── client_ip.rs     # proxy-aware client IP + shared rate-limit key
+    ├── files.rs         # File transfer: shared types + re-exports
+    ├── files/
+    │   ├── path.rs      # base-dir resolution + symlink-safe path primitives
+    │   ├── upload.rs    # multipart upload handler
+    │   ├── download.rs  # streaming download handler
+    │   └── list.rs      # directory listing
     ├── status.rs        # Status endpoint: application vs host /proc metrics, CPU samplers, uptime
     ├── websocket.rs     # WS handler: upgrade, connection slots, lifecycle
     └── websocket/
@@ -132,7 +139,7 @@ src/
         ├── message_loop.rs      # input/resize/ping/file_list dispatch
         ├── pty_io.rs            # PTY <-> WS bridging, output coalescing, heartbeat
         ├── session_lifecycle.rs # join/create/leave, session cleanup
-        └── utils.rs             # send helpers, client IP resolution
+        └── send.rs              # outbound WS send helpers, message names, rejection reporting
 ```
 
 Other top-level paths: `build.rs` (emits a `rerun-if-changed` watch over

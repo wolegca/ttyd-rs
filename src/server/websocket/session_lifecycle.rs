@@ -8,7 +8,7 @@ use crate::session::{Client, Session, SessionMode};
 
 use super::AppState;
 use super::WsSender;
-use super::utils::send_ws_error;
+use super::send::send_ws_error;
 
 /// The resolved session for a new connection.
 pub(crate) struct ResolvedSession {

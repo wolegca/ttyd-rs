@@ -11,7 +11,7 @@ use futures::StreamExt;
 use futures::stream::SplitStream;
 use tracing::{error, warn};
 
-use super::utils::send_message_result;
+use super::send::send_message_result;
 use super::{AppState, CloseReason, WsSender};
 
 /// Outcome of the authentication process.

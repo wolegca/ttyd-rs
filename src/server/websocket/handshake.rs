@@ -7,7 +7,7 @@ use tracing::{debug, warn};
 
 use crate::protocol::Message;
 
-use super::utils::report_rejection;
+use super::send::report_rejection;
 use super::{AppState, WsSender};
 
 /// Mutable state accumulated while reading the handshake.
@@ -84,7 +84,7 @@ async fn process_handshake_message(
         other => {
             debug!(
                 "Ignoring unexpected message type during handshake: {}",
-                super::utils::message_type_name(&other)
+                super::send::message_type_name(&other)
             );
         }
     }

@@ -241,7 +241,7 @@ async fn file_rate_limit_middleware(
     next: Next,
 ) -> Result<Response, (StatusCode, axum::Json<super::api::ErrorResponse>)> {
     let (remote_addr, client_key) =
-        super::websocket::client_rate_limit_key(&headers, addr.ip(), state.config.trust_proxy);
+        super::client_ip::client_rate_limit_key(&headers, addr.ip(), state.config.trust_proxy);
 
     if let Err(retry_after) = state.file_rate_limiter.check(&client_key).await {
         warn!(
